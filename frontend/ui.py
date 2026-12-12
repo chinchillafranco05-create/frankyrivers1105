@@ -46,6 +46,23 @@ ALTO_PRODUCTO = 420
 ALTO_BANNER = 180
 ALTO_FOOTER = 90
 
+# Rutas de imagenes locales (relativas a assets/, ver assets_dir en main.py).
+# Para cambiar una ilustracion por una foto, basta reemplazar el archivo
+# .svg por un .jpg o .png con el mismo nombre y extension aqui indicada,
+# o cambiar el nombre de archivo en este diccionario.
+IMAGENES = {
+    "hero_principal": "images/hero_principal.svg",
+    "hero_mini_1": "images/hero_mini_1.svg",
+    "hero_mini_2": "images/hero_mini_2.svg",
+    "hero_mini_3": "images/hero_mini_3.svg",
+    "ideas_1": "images/ideas_1.svg",
+    "ideas_2": "images/ideas_2.svg",
+    "oferta_especial": "images/oferta_especial.svg",
+    "macbook_air_m3": "images/macbook_air_m3.svg",
+    "iphone_16_pro": "images/iphone_16_pro.svg",
+    "regalo_perfecto": "images/regalo_perfecto.svg",
+}
+
 
 def borde_todos(ancho: float, color: str) -> ft.Border:
     lado = ft.BorderSide(width=ancho, color=color)
@@ -138,6 +155,21 @@ def placeholder_imagen(
             tamanio=32,
             color=COLORES["texto_tenue"]
         ),
+    )
+
+
+def imagen_local(
+    ruta: str,
+    ancho: float,
+    alto: float
+) -> ft.Image:
+    # Imagen local desde assets/ (ver IMAGENES y assets_dir en main.py).
+    return ft.Image(
+        src=ruta,
+        width=ancho,
+        height=alto,
+        fit=ft.BoxFit.COVER,
+        border_radius=BORDES["md"],
     )
 
 
@@ -364,17 +396,17 @@ def crear_hero() -> ft.Container:
     )
 
     laptop = ft.Container(
-        content=placeholder_imagen(
-            320, 220, COLORES["gris_oscuro"]
+        content=imagen_local(
+            IMAGENES["hero_principal"], 320, 220
         ),
         margin=ft.Margin(0, 0, 0, ESPACIADOS["md"]),
     )
 
     dispositivos = ft.Row(
         controls=[
-            placeholder_imagen(100, 160, COLORES["gris_oscuro"]),
-            placeholder_imagen(100, 160, COLORES["gris_oscuro"]),
-            placeholder_imagen(100, 160, COLORES["gris_oscuro"]),
+            imagen_local(IMAGENES["hero_mini_1"], 100, 160),
+            imagen_local(IMAGENES["hero_mini_2"], 100, 160),
+            imagen_local(IMAGENES["hero_mini_3"], 100, 160),
         ],
         spacing=ESPACIADOS["sm"],
         alignment=ft.MainAxisAlignment.CENTER,
@@ -407,9 +439,9 @@ def crear_hero() -> ft.Container:
                 ),
                 ft.Column(
                     controls=[
-                        placeholder_imagen(200, 120, COLORES["gris_oscuro"]),
+                        imagen_local(IMAGENES["ideas_1"], 200, 120),
                         ft.Container(height=ESPACIADOS["md"]),
-                        placeholder_imagen(200, 120, COLORES["gris_oscuro"]),
+                        imagen_local(IMAGENES["ideas_2"], 200, 120),
                     ],
                     horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
@@ -622,7 +654,7 @@ def crear_promo_izquierda() -> ft.Container:
                     border_radius=BORDES["md"],
                 ),
                 ft.Container(expand=True),
-                placeholder_imagen(280, 200, COLORES["gris_oscuro"]),
+                imagen_local(IMAGENES["oferta_especial"], 280, 200),
             ],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
         ),
@@ -643,13 +675,21 @@ def tarjeta_producto(
     nombre: str,
     descripcion: str,
     precio: str,
-    imagen_color: str = COLORES["blanco_suave"]
+    imagen_color: str = COLORES["blanco_suave"],
+    imagen: str = None
 ) -> ft.Container:
+
+    # Si el producto tiene imagen asignada se muestra; si no, el marcador.
+    imagen_producto = (
+        imagen_local(imagen, 200, 160)
+        if imagen
+        else placeholder_imagen(200, 160, imagen_color)
+    )
 
     return ft.Container(
         content=ft.Column(
             controls=[
-                placeholder_imagen(200, 160, imagen_color),
+                imagen_producto,
                 ft.Container(height=ESPACIADOS["md"]),
                 texto_estilo(
                     nombre,
@@ -731,17 +771,19 @@ def crear_productos() -> ft.Container:
         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
     )
 
+    # El ultimo valor es la ruta de la imagen del producto (ver IMAGENES);
+    # None mantiene el marcador gris para ese producto.
     productos = [
-        ("MacBook Air M3", 'Chip M3 · 13.6" · 8GB RAM', "$999.00", "#F0F0F0"),
-        ("iPhone 16 Pro", 'A18 Pro · 6.3" · 128GB', "$1,199.00", "#F0F0F0"),
-        ("AirPods Pro 2", "Cancelación activa · USB-C", "$249.00", "#F0F0F0"),
-        ("Apple Watch S10", "GPS · 46mm · Titanio", "$399.00", "#F0F0F0"),
+        ("MacBook Air M3", 'Chip M3 · 13.6" · 8GB RAM', "$999.00", "#F0F0F0", IMAGENES["macbook_air_m3"]),
+        ("iPhone 16 Pro", 'A18 Pro · 6.3" · 128GB', "$1,199.00", "#F0F0F0", IMAGENES["iphone_16_pro"]),
+        ("AirPods Pro 2", "Cancelación activa · USB-C", "$249.00", "#F0F0F0", None),
+        ("Apple Watch S10", "GPS · 46mm · Titanio", "$399.00", "#F0F0F0", None),
     ]
 
     fila_productos = ft.Row(
         controls=[
-            tarjeta_producto(nombre, desc, precio, color)
-            for nombre, desc, precio, color in productos
+            tarjeta_producto(nombre, desc, precio, color, imagen)
+            for nombre, desc, precio, color, imagen in productos
         ],
         spacing=ESPACIADOS["md"],
         scroll=ft.ScrollMode.AUTO,
@@ -815,7 +857,7 @@ def crear_promo_derecha() -> ft.Container:
                     width=160,
                 ),
                 ft.Container(expand=True),
-                placeholder_imagen(280, 200, COLORES["gris_oscuro"]),
+                imagen_local(IMAGENES["regalo_perfecto"], 280, 200),
             ],
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
