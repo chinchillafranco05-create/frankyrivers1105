@@ -178,7 +178,12 @@ def imagen_local(
 # HEADER
 # ============================================================
 
-def crear_header(on_cart_click=None, cart_count: int = 0) -> ft.Container:
+def crear_header(
+    on_cart_click=None,
+    cart_count: int = 0,
+    badge_container_ref: ft.Ref[ft.Container] = None,
+    badge_text_ref: ft.Ref[ft.Text] = None,
+) -> ft.Container:
 
     logo = ft.Row(
         controls=[
@@ -274,8 +279,27 @@ def crear_header(on_cart_click=None, cart_count: int = 0) -> ft.Container:
         border=borde_todos(1, COLORES["borde_sutil"]),
     )
 
-    def _crear_icono_con_contador(icono: str, contador: int = 0, on_click=None) -> ft.Container:
-        contenido = ft.Stack(
+    def _crear_icono_con_contador(icono: str, contador: int = 0, on_click=None) -> ft.Stack:
+        badge = ft.Container(
+            ref=badge_container_ref,
+            content=ft.Text(
+                ref=badge_text_ref,
+                value=str(contador) if contador <= 99 else "99+",
+                size=10,
+                weight=ft.FontWeight.BOLD,
+                color=COLORES["fondo_principal"],
+                text_align=ft.TextAlign.CENTER,
+            ),
+            width=18,
+            height=18,
+            bgcolor=COLORES["acento_dorado"],
+            border_radius=9,
+            alignment=ft.Alignment(0, 0),
+            right=-6,
+            top=-6,
+            visible=contador > 0,
+        )
+        return ft.Stack(
             controls=[
                 ft.Container(
                     content=icono_simple(icono, tamanio=22),
@@ -286,27 +310,9 @@ def crear_header(on_cart_click=None, cart_count: int = 0) -> ft.Container:
                     ink=True,
                     on_click=on_click,
                 ),
+                badge,
             ]
         )
-        if contador > 0:
-            badge = ft.Container(
-                content=texto_estilo(
-                    str(contador) if contador <= 99 else "99+",
-                    tamanio=10,
-                    peso=ft.FontWeight.BOLD,
-                    color=COLORES["fondo_principal"],
-                    alineacion=ft.TextAlign.CENTER,
-                ),
-                width=18,
-                height=18,
-                bgcolor=COLORES["acento_dorado"],
-                border_radius=9,
-                alignment=ft.Alignment(0, 0),
-                right=-6,
-                top=-6,
-            )
-            contenido.controls.append(badge)
-        return contenido
 
     iconos_derecha = ft.Row(
         controls=[
@@ -790,7 +796,7 @@ def tarjeta_producto(
     )
 
 
-def crear_productos(on_add_to_cart=None) -> ft.Container:
+def crear_productos(on_add_to_cart=None, on_view_all=None) -> ft.Container:
 
     header_productos = ft.Row(
         controls=[
@@ -815,7 +821,7 @@ def crear_productos(on_add_to_cart=None) -> ft.Container:
                         bottom=ESPACIADOS["sm"]
                     )
                 ),
-                on_click=lambda e: e.page.scroll_to(key="todos_los_productos", duration=500) if e.page else None,
+                on_click=on_view_all,
             ),
         ],
         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -829,8 +835,8 @@ def crear_productos(on_add_to_cart=None) -> ft.Container:
                 p["nombre"],
                 p["descripcion"],
                 p["precio"],
-                p["color"],
-                p["imagen"],
+                p.get("color", COLORES["blanco_suave"]),
+                p.get("imagen"),
                 producto_id=p["id"],
                 on_add_to_cart=on_add_to_cart
             )
@@ -917,6 +923,7 @@ def crear_todos_los_productos(on_add_to_cart=None) -> ft.Container:
                     spacing=0,
                 )
             ),
+            key=ft.ScrollKey("todos_los_productos"),
             margin=ft.Margin(
                 left=0,
                 right=0,
@@ -925,8 +932,7 @@ def crear_todos_los_productos(on_add_to_cart=None) -> ft.Container:
             ),
         )
 
-    # ResponsiveRow adaptable: 1 col en móvil, 2 en tablet, 3-4 en desktop
-    # Usamos col en cada tarjeta para definir cuántas columnas ocupa según breakpoint
+    # Breakpoints de cuadrícula: xs=1 col, sm=2 cols, md=3 cols, lg/xl=4 cols
     grid_productos = ft.ResponsiveRow(
         controls=[
             ft.Container(
@@ -934,12 +940,13 @@ def crear_todos_los_productos(on_add_to_cart=None) -> ft.Container:
                     p["nombre"],
                     p["descripcion"],
                     p["precio"],
-                    p["color"],
-                    p["imagen"],
+                    p.get("color", COLORES["blanco_suave"]),
+                    p.get("imagen"),
                     producto_id=p["id"],
                     on_add_to_cart=on_add_to_cart
                 ),
                 col={"xs": 12, "sm": 6, "md": 4, "lg": 3, "xl": 3},
+                alignment=ft.Alignment(0, 0),
             )
             for p in productos
         ],
@@ -959,7 +966,7 @@ def crear_todos_los_productos(on_add_to_cart=None) -> ft.Container:
                 spacing=0,
             )
         ),
-        key="todos_los_productos",
+        key=ft.ScrollKey("todos_los_productos"),
         margin=ft.Margin(
             left=0,
             right=0,
@@ -1239,10 +1246,11 @@ def crear_item_carrito(
         else placeholder_imagen(60, 60, COLORES["superficie"])
     )
 
+    puede_disminuir = item["cantidad"] > 1
+
     def _on_disminuir(e):
-        nueva = item["cantidad"] - 1
-        if nueva >= 1:
-            on_cantidad_cambio(item["id"], nueva)
+        if puede_disminuir:
+            on_cantidad_cambio(item["id"], item["cantidad"] - 1)
 
     def _on_aumentar(e):
         on_cantidad_cambio(item["id"], item["cantidad"] + 1)
@@ -1276,14 +1284,19 @@ def crear_item_carrito(
                         ft.Row(
                             controls=[
                                 ft.Container(
-                                    content=icono_simple(ft.Icons.REMOVE, tamanio=16, color=COLORES["texto_principal"]),
+                                    content=icono_simple(
+                                        ft.Icons.REMOVE,
+                                        tamanio=16,
+                                        color=COLORES["texto_principal"] if puede_disminuir else COLORES["texto_tenue"],
+                                    ),
                                     width=32,
                                     height=32,
-                                    bgcolor=COLORES["superficie"],
+                                    bgcolor=COLORES["superficie"] if puede_disminuir else COLORES["gris_oscuro"],
                                     border_radius=BORDES["sm"],
                                     alignment=ft.Alignment(0, 0),
-                                    ink=True,
-                                    on_click=_on_disminuir,
+                                    ink=puede_disminuir,
+                                    on_click=_on_disminuir if puede_disminuir else None,
+                                    tooltip="Disminuir" if puede_disminuir else "Usa eliminar para quitar",
                                 ),
                                 ft.Container(
                                     content=texto_estilo(
@@ -1347,12 +1360,17 @@ def crear_item_carrito(
     )
 
 
-def crear_panel_carrito(page: ft.Page) -> ft.Container:
+def crear_panel_carrito(
+    page: ft.Page,
+    on_cart_change=None,
+    on_open_cart=None,
+    on_close_cart=None,
+):
     carrito_ref = ft.Ref[ft.Column]()
     total_ref = ft.Ref[ft.Text]()
     contador_ref = ft.Ref[ft.Text]()
 
-    def _actualizar_vista():
+    def _actualizar_vista(actualizar_pagina: bool = True):
         data = ver_carrito(page)
         items = data["items"]
         carrito_ref.current.controls.clear()
@@ -1397,39 +1415,43 @@ def crear_panel_carrito(page: ft.Page) -> ft.Container:
                 )
         total_ref.current.value = data["total"]
         contador_ref.current.value = str(data["contador"])
-        page.update()
+        if on_cart_change:
+            on_cart_change(data["contador"])
+        if actualizar_pagina:
+            page.update()
+
+    def _mostrar_error(mensaje: str):
+        page.show_dialog(
+            ft.SnackBar(
+                content=texto_estilo(mensaje, color=COLORES["texto_principal"]),
+                bgcolor=COLORES["acento_dorado_oscuro"],
+                duration=3000,
+            )
+        )
 
     def _on_cantidad_cambio(producto_id: int, cantidad: int):
         resultado = actualizar_cantidad_carrito(page, producto_id, cantidad)
         if resultado.get("ok"):
             _actualizar_vista()
         else:
-            _mostrar_error(page, resultado.get("error", "Error al actualizar cantidad"))
+            _mostrar_error(resultado.get("error", "Error al actualizar cantidad"))
 
     def _on_eliminar(producto_id: int):
         resultado = eliminar_del_carrito(page, producto_id)
         if resultado.get("ok"):
             _actualizar_vista()
         else:
-            _mostrar_error(page, resultado.get("error", "Error al eliminar"))
-
-    def _mostrar_error(page: ft.Page, mensaje: str):
-        page.open(ft.SnackBar(
-            content=texto_estilo(mensaje, color=COLORES["texto_principal"]),
-            bgcolor=COLORES["acento_dorado_oscuro"],
-            duration=3000,
-        ))
+            _mostrar_error(resultado.get("error", "Error al eliminar"))
 
     def _on_agregar(producto_id: int):
         resultado = agregar_al_carrito(page, producto_id)
         if resultado.get("ok"):
             _actualizar_vista()
-            if not panel_carrito.open:
-                page.open(panel_carrito)
+            if on_open_cart:
+                on_open_cart()
         else:
-            _mostrar_error(page, resultado.get("error", "Error al agregar al carrito"))
+            _mostrar_error(resultado.get("error", "Error al agregar al carrito"))
 
-    # Crear el contenido del panel
     contenido_carrito = ft.Column(
         ref=carrito_ref,
         controls=[],
@@ -1443,13 +1465,13 @@ def crear_panel_carrito(page: ft.Page) -> ft.Container:
             texto_estilo("Carrito de compras", tamanio=20, peso=ft.FontWeight.BOLD, color=COLORES["texto_principal"]),
             ft.Container(expand=True),
             ft.Container(
-                content=texto_estilo(
-                    "",
+                content=ft.Text(
                     ref=contador_ref,
-                    tamanio=12,
-                    peso=ft.FontWeight.W_600,
+                    value="0",
+                    size=12,
+                    weight=ft.FontWeight.W_600,
                     color=COLORES["fondo_principal"],
-                    alineacion=ft.TextAlign.CENTER,
+                    text_align=ft.TextAlign.CENTER,
                 ),
                 width=24,
                 height=24,
@@ -1457,8 +1479,15 @@ def crear_panel_carrito(page: ft.Page) -> ft.Container:
                 border_radius=12,
                 alignment=ft.Alignment(0, 0),
             ),
+            ft.IconButton(
+                icon=ft.Icons.CLOSE,
+                icon_color=COLORES["texto_secundario"],
+                tooltip="Cerrar carrito",
+                on_click=lambda e: on_close_cart() if on_close_cart else page.pop_dialog(),
+            ),
         ],
         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+        vertical_alignment=ft.CrossAxisAlignment.CENTER,
     )
 
     footer_carrito = ft.Container(
@@ -1492,7 +1521,7 @@ def crear_panel_carrito(page: ft.Page) -> ft.Container:
                     ),
                     alignment=ft.Alignment(0, 0),
                     ink=True,
-                    on_click=lambda e: _mostrar_error(page, "Checkout no implementado en esta etapa"),
+                    on_click=lambda e: _mostrar_error("Checkout no implementado en esta etapa"),
                 ),
             ],
             spacing=0,
@@ -1517,28 +1546,45 @@ def crear_panel_carrito(page: ft.Page) -> ft.Container:
             ],
             spacing=0,
         ),
-        width=380,
-        height=520,
+        width=400,
+        height=540,
         bgcolor=COLORES["fondo_secundario"],
         border_radius=BORDES["xl"],
         border=borde_todos(1, COLORES["borde_sutil"]),
     )
 
-    # Cargar vista inicial
-    _actualizar_vista()
-
-    # Retornar el panel y la función para agregar productos
+    _actualizar_vista(actualizar_pagina=False)
     return panel_carrito, _on_agregar
 
 
-def crear_dialog_carrito(page: ft.Page) -> ft.AlertDialog:
-    panel, on_agregar = crear_panel_carrito(page)
-    return ft.AlertDialog(
+def crear_dialog_carrito(page: ft.Page, on_cart_change=None):
+    dialog_holder = {"dlg": None}
+
+    def _abrir():
+        dlg = dialog_holder["dlg"]
+        if dlg is not None and not dlg.open:
+            page.show_dialog(dlg)
+
+    def _cerrar():
+        dlg = dialog_holder["dlg"]
+        if dlg is not None and dlg.open:
+            page.pop_dialog()
+
+    panel, on_agregar = crear_panel_carrito(
+        page,
+        on_cart_change=on_cart_change,
+        on_open_cart=_abrir,
+        on_close_cart=_cerrar,
+    )
+    dialog_carrito = ft.AlertDialog(
         content=panel,
         content_padding=0,
         modal=True,
+        bgcolor=COLORES["fondo_secundario"],
         on_dismiss=lambda e: None,
-    ), on_agregar
+    )
+    dialog_holder["dlg"] = dialog_carrito
+    return dialog_carrito, on_agregar
 
 
 # ============================================================
@@ -1546,18 +1592,44 @@ def crear_dialog_carrito(page: ft.Page) -> ft.AlertDialog:
 # ============================================================
 
 def crear_pagina(page: ft.Page) -> ft.Column:
-    panel_carrito, on_agregar = crear_panel_carrito(page)
+    pagina_ref = ft.Ref[ft.Column]()
+    badge_container_ref = ft.Ref[ft.Container]()
+    badge_text_ref = ft.Ref[ft.Text]()
+
+    def _actualizar_badge_header(nuevo_contador: int):
+        if badge_text_ref.current is not None:
+            badge_text_ref.current.value = str(nuevo_contador) if nuevo_contador <= 99 else "99+"
+        if badge_container_ref.current is not None:
+            badge_container_ref.current.visible = nuevo_contador > 0
+
+    dialog_carrito, on_agregar = crear_dialog_carrito(
+        page,
+        on_cart_change=_actualizar_badge_header,
+    )
 
     def _abrir_carrito(e):
-        page.open(panel_carrito)
+        if not dialog_carrito.open:
+            page.show_dialog(dialog_carrito)
 
-    # Obtener contador inicial
+    async def _ir_a_todos(e):
+        if pagina_ref.current is not None:
+            await pagina_ref.current.scroll_to(
+                scroll_key=ft.ScrollKey("todos_los_productos"),
+                duration=500,
+            )
+
     data_carrito = ver_carrito(page)
     contador_inicial = data_carrito["contador"]
 
     return ft.Column(
+        ref=pagina_ref,
         controls=[
-            crear_header(on_cart_click=_abrir_carrito, cart_count=contador_inicial),
+            crear_header(
+                on_cart_click=_abrir_carrito,
+                cart_count=contador_inicial,
+                badge_container_ref=badge_container_ref,
+                badge_text_ref=badge_text_ref,
+            ),
             crear_hero(),
             crear_categorias(),
             ft.Container(
@@ -1567,7 +1639,10 @@ def crear_pagina(page: ft.Page) -> ft.Column:
                             crear_promo_izquierda(),
                             ft.Container(width=ESPACIADOS["md"]),
                             ft.Container(
-                                content=crear_productos(on_add_to_cart=on_agregar),
+                                content=crear_productos(
+                                    on_add_to_cart=on_agregar,
+                                    on_view_all=_ir_a_todos,
+                                ),
                                 expand=True
                             ),
                             ft.Container(width=ESPACIADOS["md"]),
