@@ -11,7 +11,7 @@ def main(page: ft.Page):
 
     page.add(
         ft.Container(
-            content=crear_pagina(),
+            content=crear_pagina(page),
             expand=True,
             bgcolor="#05070B",
         )

@@ -1,4 +1,5 @@
 import flet as ft
+from backend.carrito import agregar_al_carrito, ver_carrito, actualizar_cantidad_carrito, eliminar_del_carrito
 
 
 # ============================================================
@@ -177,7 +178,7 @@ def imagen_local(
 # HEADER
 # ============================================================
 
-def crear_header() -> ft.Container:
+def crear_header(on_cart_click=None, cart_count: int = 0) -> ft.Container:
 
     logo = ft.Row(
         controls=[
@@ -273,20 +274,61 @@ def crear_header() -> ft.Container:
         border=borde_todos(1, COLORES["borde_sutil"]),
     )
 
+    def _crear_icono_con_contador(icono: str, contador: int = 0, on_click=None) -> ft.Container:
+        contenido = ft.Stack(
+            controls=[
+                ft.Container(
+                    content=icono_simple(icono, tamanio=22),
+                    bgcolor=COLORES["superficie"],
+                    border_radius=BORDES["md"],
+                    padding=ESPACIADOS["sm"],
+                    border=borde_todos(1, COLORES["borde_sutil"]),
+                    ink=True,
+                    on_click=on_click,
+                ),
+            ]
+        )
+        if contador > 0:
+            badge = ft.Container(
+                content=texto_estilo(
+                    str(contador) if contador <= 99 else "99+",
+                    tamanio=10,
+                    peso=ft.FontWeight.BOLD,
+                    color=COLORES["fondo_principal"],
+                    alineacion=ft.TextAlign.CENTER,
+                ),
+                width=18,
+                height=18,
+                bgcolor=COLORES["acento_dorado"],
+                border_radius=9,
+                alignment=ft.Alignment(0, 0),
+                right=-6,
+                top=-6,
+            )
+            contenido.controls.append(badge)
+        return contenido
+
     iconos_derecha = ft.Row(
         controls=[
             ft.Container(
-                content=icono_simple(icono, tamanio=22),
+                content=icono_simple(ft.Icons.PERSON_OUTLINE, tamanio=22),
                 bgcolor=COLORES["superficie"],
                 border_radius=BORDES["md"],
                 padding=ESPACIADOS["sm"],
                 border=borde_todos(1, COLORES["borde_sutil"]),
-            )
-            for icono in [
-                ft.Icons.PERSON_OUTLINE,
-                ft.Icons.FAVORITE_BORDER,
-                ft.Icons.SHOPPING_CART_OUTLINED
-            ]
+            ),
+            ft.Container(
+                content=icono_simple(ft.Icons.FAVORITE_BORDER, tamanio=22),
+                bgcolor=COLORES["superficie"],
+                border_radius=BORDES["md"],
+                padding=ESPACIADOS["sm"],
+                border=borde_todos(1, COLORES["borde_sutil"]),
+            ),
+            _crear_icono_con_contador(
+                ft.Icons.SHOPPING_CART_OUTLINED,
+                contador=cart_count,
+                on_click=on_cart_click
+            ),
         ],
         spacing=ESPACIADOS["sm"],
     )
@@ -676,7 +718,9 @@ def tarjeta_producto(
     descripcion: str,
     precio: str,
     imagen_color: str = COLORES["blanco_suave"],
-    imagen: str = None
+    imagen: str = None,
+    producto_id: int = None,
+    on_add_to_cart=None
 ) -> ft.Container:
 
     # Si el producto tiene imagen asignada se muestra; si no, el marcador.
@@ -685,6 +729,10 @@ def tarjeta_producto(
         if imagen
         else placeholder_imagen(200, 160, imagen_color)
     )
+
+    def _on_add_click(e):
+        if on_add_to_cart and producto_id is not None:
+            on_add_to_cart(producto_id)
 
     return ft.Container(
         content=ft.Column(
@@ -724,6 +772,8 @@ def tarjeta_producto(
                             bgcolor=COLORES["acento_dorado"],
                             border_radius=BORDES["md"],
                             alignment=ft.Alignment(0, 0),
+                            ink=True,
+                            on_click=_on_add_click,
                         ),
                     ],
                     alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -740,7 +790,7 @@ def tarjeta_producto(
     )
 
 
-def crear_productos() -> ft.Container:
+def crear_productos(on_add_to_cart=None) -> ft.Container:
 
     header_productos = ft.Row(
         controls=[
@@ -765,25 +815,26 @@ def crear_productos() -> ft.Container:
                         bottom=ESPACIADOS["sm"]
                     )
                 ),
-                on_click=lambda e: None,
+                on_click=lambda e: e.page.scroll_to(key="todos_los_productos", duration=500) if e.page else None,
             ),
         ],
         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
     )
 
-    # El ultimo valor es la ruta de la imagen del producto (ver IMAGENES);
-    # None mantiene el marcador gris para ese producto.
-    productos = [
-        ("MacBook Air M3", 'Chip M3 · 13.6" · 8GB RAM', "$999.00", "#F0F0F0", IMAGENES["macbook_air_m3"]),
-        ("iPhone 16 Pro", 'A18 Pro · 6.3" · 128GB', "$1,199.00", "#F0F0F0", IMAGENES["iphone_16_pro"]),
-        ("AirPods Pro 2", "Cancelación activa · USB-C", "$249.00", "#F0F0F0", None),
-        ("Apple Watch S10", "GPS · 46mm · Titanio", "$399.00", "#F0F0F0", None),
-    ]
+    productos_destacados = obtener_productos()[:4]
 
     fila_productos = ft.Row(
         controls=[
-            tarjeta_producto(nombre, desc, precio, color, imagen)
-            for nombre, desc, precio, color, imagen in productos
+            tarjeta_producto(
+                p["nombre"],
+                p["descripcion"],
+                p["precio"],
+                p["color"],
+                p["imagen"],
+                producto_id=p["id"],
+                on_add_to_cart=on_add_to_cart
+            )
+            for p in productos_destacados
         ],
         spacing=ESPACIADOS["md"],
         scroll=ft.ScrollMode.AUTO,
@@ -800,6 +851,115 @@ def crear_productos() -> ft.Container:
                 spacing=0,
             )
         ),
+        margin=ft.Margin(
+            left=0,
+            right=0,
+            top=ESPACIADOS["xxl"],
+            bottom=ESPACIADOS["xxl"]
+        ),
+    )
+
+
+# ============================================================
+# TODOS LOS PRODUCTOS (CATÁLOGO COMPLETO)
+# ============================================================
+
+def crear_todos_los_productos(on_add_to_cart=None) -> ft.Container:
+
+    header_todos = ft.Row(
+        controls=[
+            texto_estilo(
+                "Todos los productos",
+                tamanio=24,
+                peso=ft.FontWeight.BOLD
+            ),
+        ],
+        alignment=ft.MainAxisAlignment.START,
+    )
+
+    productos = obtener_productos()
+
+    if not productos:
+        estado_vacio = ft.Container(
+            content=ft.Column(
+                controls=[
+                    icono_simple(ft.Icons.INVENTORY_2, tamanio=48, color=COLORES["texto_tenue"]),
+                    ft.Container(height=ESPACIADOS["md"]),
+                    texto_estilo(
+                        "No hay productos disponibles",
+                        tamanio=18,
+                        peso=ft.FontWeight.W_500,
+                        color=COLORES["texto_secundario"],
+                        alineacion=ft.TextAlign.CENTER
+                    ),
+                    ft.Container(height=ESPACIADOS["sm"]),
+                    texto_estilo(
+                        "El catálogo está vacío en este momento.",
+                        tamanio=14,
+                        color=COLORES["texto_tenue"],
+                        alineacion=ft.TextAlign.CENTER
+                    ),
+                ],
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                spacing=0,
+            ),
+            alignment=ft.Alignment(0, 0),
+            padding=ESPACIADOS["xxx"],
+        )
+        return ft.Container(
+            content=contenedor_principal(
+                ft.Column(
+                    controls=[
+                        header_todos,
+                        ft.Container(height=ESPACIADOS["lg"]),
+                        estado_vacio,
+                    ],
+                    spacing=0,
+                )
+            ),
+            margin=ft.Margin(
+                left=0,
+                right=0,
+                top=ESPACIADOS["xxl"],
+                bottom=ESPACIADOS["xxl"]
+            ),
+        )
+
+    # ResponsiveRow adaptable: 1 col en móvil, 2 en tablet, 3-4 en desktop
+    # Usamos col en cada tarjeta para definir cuántas columnas ocupa según breakpoint
+    grid_productos = ft.ResponsiveRow(
+        controls=[
+            ft.Container(
+                content=tarjeta_producto(
+                    p["nombre"],
+                    p["descripcion"],
+                    p["precio"],
+                    p["color"],
+                    p["imagen"],
+                    producto_id=p["id"],
+                    on_add_to_cart=on_add_to_cart
+                ),
+                col={"xs": 12, "sm": 6, "md": 4, "lg": 3, "xl": 3},
+            )
+            for p in productos
+        ],
+        spacing=ESPACIADOS["md"],
+        run_spacing=ESPACIADOS["md"],
+        columns=12,
+    )
+
+    return ft.Container(
+        content=contenedor_principal(
+            ft.Column(
+                controls=[
+                    header_todos,
+                    ft.Container(height=ESPACIADOS["lg"]),
+                    grid_productos,
+                ],
+                spacing=0,
+            )
+        ),
+        key="todos_los_productos",
         margin=ft.Margin(
             left=0,
             right=0,
@@ -1056,13 +1216,348 @@ def crear_footer() -> ft.Container:
 
 
 # ============================================================
+# CARRITO DE COMPRAS - PANEL LATERAL
+# ============================================================
+
+def _formatear_precio(valor: str) -> str:
+    try:
+        from decimal import Decimal
+        d = Decimal(valor.replace("$", "").replace(",", "").strip())
+        return f"${d:,.2f}"
+    except Exception:
+        return valor
+
+
+def crear_item_carrito(
+    item: dict,
+    on_cantidad_cambio,
+    on_eliminar
+) -> ft.Container:
+    imagen_item = (
+        imagen_local(item["imagen"], 60, 60)
+        if item.get("imagen")
+        else placeholder_imagen(60, 60, COLORES["superficie"])
+    )
+
+    def _on_disminuir(e):
+        nueva = item["cantidad"] - 1
+        if nueva >= 1:
+            on_cantidad_cambio(item["id"], nueva)
+
+    def _on_aumentar(e):
+        on_cantidad_cambio(item["id"], item["cantidad"] + 1)
+
+    return ft.Container(
+        content=ft.Row(
+            controls=[
+                ft.Container(
+                    content=imagen_item,
+                    width=60,
+                    height=60,
+                    border_radius=BORDES["md"],
+                    clip_behavior=ft.ClipBehavior.HARD_EDGE,
+                ),
+                ft.Container(width=ESPACIADOS["md"]),
+                ft.Column(
+                    controls=[
+                        texto_estilo(
+                            item["nombre"],
+                            tamanio=14,
+                            peso=ft.FontWeight.W_600,
+                            color=COLORES["texto_principal"]
+                        ),
+                        ft.Container(height=ESPACIADOS["xs"]),
+                        texto_estilo(
+                            f"{item['precio_formateado']} c/u",
+                            tamanio=12,
+                            color=COLORES["texto_tenue"]
+                        ),
+                        ft.Container(height=ESPACIADOS["sm"]),
+                        ft.Row(
+                            controls=[
+                                ft.Container(
+                                    content=icono_simple(ft.Icons.REMOVE, tamanio=16, color=COLORES["texto_principal"]),
+                                    width=32,
+                                    height=32,
+                                    bgcolor=COLORES["superficie"],
+                                    border_radius=BORDES["sm"],
+                                    alignment=ft.Alignment(0, 0),
+                                    ink=True,
+                                    on_click=_on_disminuir,
+                                ),
+                                ft.Container(
+                                    content=texto_estilo(
+                                        str(item["cantidad"]),
+                                        tamanio=14,
+                                        peso=ft.FontWeight.W_600,
+                                        color=COLORES["texto_principal"],
+                                        alineacion=ft.TextAlign.CENTER,
+                                    ),
+                                    width=40,
+                                    alignment=ft.Alignment(0, 0),
+                                ),
+                                ft.Container(
+                                    content=icono_simple(ft.Icons.ADD, tamanio=16, color=COLORES["texto_principal"]),
+                                    width=32,
+                                    height=32,
+                                    bgcolor=COLORES["superficie"],
+                                    border_radius=BORDES["sm"],
+                                    alignment=ft.Alignment(0, 0),
+                                    ink=True,
+                                    on_click=_on_aumentar,
+                                ),
+                            ],
+                            spacing=ESPACIADOS["xs"],
+                        ),
+                    ],
+                    spacing=0,
+                    expand=True,
+                ),
+                ft.Column(
+                    controls=[
+                        texto_estilo(
+                            item["subtotal_formateado"],
+                            tamanio=14,
+                            peso=ft.FontWeight.BOLD,
+                            color=COLORES["acento_dorado"],
+                            alineacion=ft.TextAlign.END,
+                        ),
+                        ft.Container(
+                            content=icono_simple(ft.Icons.DELETE_OUTLINE, tamanio=18, color=COLORES["texto_tenue"]),
+                            width=36,
+                            height=36,
+                            bgcolor=COLORES["superficie"],
+                            border_radius=BORDES["sm"],
+                            alignment=ft.Alignment(0, 0),
+                            ink=True,
+                            on_click=lambda e: on_eliminar(item["id"]),
+                            tooltip="Eliminar",
+                        ),
+                    ],
+                    horizontal_alignment=ft.CrossAxisAlignment.END,
+                    spacing=ESPACIADOS["xs"],
+                ),
+            ],
+            vertical_alignment=ft.CrossAxisAlignment.START,
+        ),
+        padding=ESPACIADOS["md"],
+        bgcolor=COLORES["superficie"],
+        border_radius=BORDES["lg"],
+        border=borde_todos(1, COLORES["borde_sutil"]),
+    )
+
+
+def crear_panel_carrito(page: ft.Page) -> ft.Container:
+    carrito_ref = ft.Ref[ft.Column]()
+    total_ref = ft.Ref[ft.Text]()
+    contador_ref = ft.Ref[ft.Text]()
+
+    def _actualizar_vista():
+        data = ver_carrito(page)
+        items = data["items"]
+        carrito_ref.current.controls.clear()
+        if not items:
+            carrito_ref.current.controls.append(
+                ft.Container(
+                    content=ft.Column(
+                        controls=[
+                            icono_simple(ft.Icons.SHOPPING_CART_OUTLINED, tamanio=48, color=COLORES["texto_tenue"]),
+                            ft.Container(height=ESPACIADOS["md"]),
+                            texto_estilo(
+                                "Tu carrito está vacío",
+                                tamanio=18,
+                                peso=ft.FontWeight.W_500,
+                                color=COLORES["texto_secundario"],
+                                alineacion=ft.TextAlign.CENTER
+                            ),
+                            ft.Container(height=ESPACIADOS["sm"]),
+                            texto_estilo(
+                                "Agrega productos para comenzar tu compra.",
+                                tamanio=14,
+                                color=COLORES["texto_tenue"],
+                                alineacion=ft.TextAlign.CENTER
+                            ),
+                        ],
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        spacing=0,
+                    ),
+                    alignment=ft.Alignment(0, 0),
+                    padding=ESPACIADOS["xxx"],
+                    expand=True,
+                )
+            )
+        else:
+            for item in items:
+                carrito_ref.current.controls.append(
+                    crear_item_carrito(
+                        item,
+                        on_cantidad_cambio=_on_cantidad_cambio,
+                        on_eliminar=_on_eliminar
+                    )
+                )
+        total_ref.current.value = data["total"]
+        contador_ref.current.value = str(data["contador"])
+        page.update()
+
+    def _on_cantidad_cambio(producto_id: int, cantidad: int):
+        resultado = actualizar_cantidad_carrito(page, producto_id, cantidad)
+        if resultado.get("ok"):
+            _actualizar_vista()
+        else:
+            _mostrar_error(page, resultado.get("error", "Error al actualizar cantidad"))
+
+    def _on_eliminar(producto_id: int):
+        resultado = eliminar_del_carrito(page, producto_id)
+        if resultado.get("ok"):
+            _actualizar_vista()
+        else:
+            _mostrar_error(page, resultado.get("error", "Error al eliminar"))
+
+    def _mostrar_error(page: ft.Page, mensaje: str):
+        page.open(ft.SnackBar(
+            content=texto_estilo(mensaje, color=COLORES["texto_principal"]),
+            bgcolor=COLORES["acento_dorado_oscuro"],
+            duration=3000,
+        ))
+
+    def _on_agregar(producto_id: int):
+        resultado = agregar_al_carrito(page, producto_id)
+        if resultado.get("ok"):
+            _actualizar_vista()
+            if not panel_carrito.open:
+                page.open(panel_carrito)
+        else:
+            _mostrar_error(page, resultado.get("error", "Error al agregar al carrito"))
+
+    # Crear el contenido del panel
+    contenido_carrito = ft.Column(
+        ref=carrito_ref,
+        controls=[],
+        spacing=ESPACIADOS["md"],
+        scroll=ft.ScrollMode.AUTO,
+        expand=True,
+    )
+
+    header_carrito = ft.Row(
+        controls=[
+            texto_estilo("Carrito de compras", tamanio=20, peso=ft.FontWeight.BOLD, color=COLORES["texto_principal"]),
+            ft.Container(expand=True),
+            ft.Container(
+                content=texto_estilo(
+                    "",
+                    ref=contador_ref,
+                    tamanio=12,
+                    peso=ft.FontWeight.W_600,
+                    color=COLORES["fondo_principal"],
+                    alineacion=ft.TextAlign.CENTER,
+                ),
+                width=24,
+                height=24,
+                bgcolor=COLORES["acento_dorado"],
+                border_radius=12,
+                alignment=ft.Alignment(0, 0),
+            ),
+        ],
+        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+    )
+
+    footer_carrito = ft.Container(
+        content=ft.Column(
+            controls=[
+                ft.Divider(color=COLORES["borde_sutil"], height=1),
+                ft.Container(height=ESPACIADOS["sm"]),
+                ft.Row(
+                    controls=[
+                        texto_estilo("Total", tamanio=16, peso=ft.FontWeight.W_600, color=COLORES["texto_secundario"]),
+                        ft.Container(expand=True),
+                        ft.Text(ref=total_ref, value="$0.00", size=20, weight=ft.FontWeight.BOLD, color=COLORES["acento_dorado"]),
+                    ],
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                ),
+                ft.Container(height=ESPACIADOS["md"]),
+                ft.Container(
+                    content=texto_estilo(
+                        "Finalizar compra",
+                        tamanio=14,
+                        peso=ft.FontWeight.W_600,
+                        color=COLORES["fondo_principal"]
+                    ),
+                    bgcolor=COLORES["acento_dorado"],
+                    border_radius=BORDES["xl"],
+                    padding=ft.Padding(
+                        left=ESPACIADOS["xl"],
+                        right=ESPACIADOS["xl"],
+                        top=ESPACIADOS["md"],
+                        bottom=ESPACIADOS["md"]
+                    ),
+                    alignment=ft.Alignment(0, 0),
+                    ink=True,
+                    on_click=lambda e: _mostrar_error(page, "Checkout no implementado en esta etapa"),
+                ),
+            ],
+            spacing=0,
+        ),
+        padding=ESPACIADOS["md"],
+    )
+
+    panel_carrito = ft.Container(
+        content=ft.Column(
+            controls=[
+                ft.Container(
+                    content=header_carrito,
+                    padding=ESPACIADOS["md"],
+                    border=ft.Border(bottom=ft.BorderSide(1, COLORES["borde_sutil"])),
+                ),
+                ft.Container(
+                    content=contenido_carrito,
+                    expand=True,
+                    padding=ESPACIADOS["md"],
+                ),
+                footer_carrito,
+            ],
+            spacing=0,
+        ),
+        width=380,
+        height=520,
+        bgcolor=COLORES["fondo_secundario"],
+        border_radius=BORDES["xl"],
+        border=borde_todos(1, COLORES["borde_sutil"]),
+    )
+
+    # Cargar vista inicial
+    _actualizar_vista()
+
+    # Retornar el panel y la función para agregar productos
+    return panel_carrito, _on_agregar
+
+
+def crear_dialog_carrito(page: ft.Page) -> ft.AlertDialog:
+    panel, on_agregar = crear_panel_carrito(page)
+    return ft.AlertDialog(
+        content=panel,
+        content_padding=0,
+        modal=True,
+        on_dismiss=lambda e: None,
+    ), on_agregar
+
+
+# ============================================================
 # PÁGINA COMPLETA
 # ============================================================
 
-def crear_pagina() -> ft.Column:
+def crear_pagina(page: ft.Page) -> ft.Column:
+    panel_carrito, on_agregar = crear_panel_carrito(page)
+
+    def _abrir_carrito(e):
+        page.open(panel_carrito)
+
+    # Obtener contador inicial
+    data_carrito = ver_carrito(page)
+    contador_inicial = data_carrito["contador"]
+
     return ft.Column(
         controls=[
-            crear_header(),
+            crear_header(on_cart_click=_abrir_carrito, cart_count=contador_inicial),
             crear_hero(),
             crear_categorias(),
             ft.Container(
@@ -1072,7 +1567,7 @@ def crear_pagina() -> ft.Column:
                             crear_promo_izquierda(),
                             ft.Container(width=ESPACIADOS["md"]),
                             ft.Container(
-                                content=crear_productos(),
+                                content=crear_productos(on_add_to_cart=on_agregar),
                                 expand=True
                             ),
                             ft.Container(width=ESPACIADOS["md"]),
@@ -1090,6 +1585,7 @@ def crear_pagina() -> ft.Column:
                 ),
             ),
             crear_banner(),
+            crear_todos_los_productos(on_add_to_cart=on_agregar),
             crear_footer(),
         ],
         spacing=0,
@@ -1101,8 +1597,113 @@ def crear_pagina() -> ft.Column:
 # EXPORTACIÓN
 # ============================================================
 
+def obtener_productos() -> list[dict]:
+    return [
+        {
+            "id": 1,
+            "nombre": "MacBook Air M3",
+            "descripcion": 'Chip M3 · 13.6" · 8GB RAM',
+            "precio": "$999.00",
+            "color": "#F0F0F0",
+            "imagen": IMAGENES["macbook_air_m3"]
+        },
+        {
+            "id": 2,
+            "nombre": "iPhone 16 Pro",
+            "descripcion": 'A18 Pro · 6.3" · 128GB',
+            "precio": "$1,199.00",
+            "color": "#F0F0F0",
+            "imagen": IMAGENES["iphone_16_pro"]
+        },
+        {
+            "id": 3,
+            "nombre": "AirPods Pro 2",
+            "descripcion": "Cancelación activa · USB-C",
+            "precio": "$249.00",
+            "color": "#F0F0F0",
+            "imagen": None
+        },
+        {
+            "id": 4,
+            "nombre": "Apple Watch S10",
+            "descripcion": "GPS · 46mm · Titanio",
+            "precio": "$399.00",
+            "color": "#F0F0F0",
+            "imagen": None
+        },
+        {
+            "id": 5,
+            "nombre": "iPad Pro M4",
+            "descripcion": 'Chip M4 · 13" · 256GB',
+            "precio": "$1,299.00",
+            "color": "#F0F0F0",
+            "imagen": None
+        },
+        {
+            "id": 6,
+            "nombre": "Samsung Galaxy S24 Ultra",
+            "descripcion": "Snapdragon 8 Gen 3 · 512GB",
+            "precio": "$1,399.00",
+            "color": "#F0F0F0",
+            "imagen": None
+        },
+        {
+            "id": 7,
+            "nombre": "Sony WH-1000XM5",
+            "descripcion": "Cancelación ruido · 30h batería",
+            "precio": "$399.00",
+            "color": "#F0F0F0",
+            "imagen": None
+        },
+        {
+            "id": 8,
+            "nombre": "Nintendo Switch OLED",
+            "descripcion": "7\" OLED · 64GB · Blanca",
+            "precio": "$349.00",
+            "color": "#F0F0F0",
+            "imagen": None
+        },
+        {
+            "id": 9,
+            "nombre": "Dyson V15 Detect",
+            "descripcion": "Láser detecta polvo · 60min",
+            "precio": "$749.00",
+            "color": "#F0F0F0",
+            "imagen": None
+        },
+        {
+            "id": 10,
+            "nombre": "LG C4 OLED 65\"",
+            "descripcion": "4K 144Hz · G-Sync · webOS",
+            "precio": "$2,499.00",
+            "color": "#F0F0F0",
+            "imagen": None
+        },
+        {
+            "id": 11,
+            "nombre": "DJI Mini 4 Pro",
+            "descripcion": "4K 60fps · Evita obstáculos",
+            "precio": "$759.00",
+            "color": "#F0F0F0",
+            "imagen": None
+        },
+        {
+            "id": 12,
+            "nombre": "Kindle Paperwhite",
+            "descripcion": "7\" · 300ppi · 16GB · Luz cálida",
+            "precio": "$159.00",
+            "color": "#F0F0F0",
+            "imagen": None
+        },
+    ]
+
+
 __all__ = [
     "crear_pagina",
+    "obtener_productos",
+    "crear_header",
+    "crear_panel_carrito",
+    "crear_dialog_carrito",
     "COLORES",
     "ESPACIADOS",
     "BORDES",
